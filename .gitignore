@@ -1,0 +1,62 @@
+# Git ignore file for Telegram Service Standalone
+# Protect sensitive credentials and data
+
+# Environment files (contain API keys, session data, etc.)
+*.env
+
+# Authentication data
+auth/
+auth.db
+.master_key
+
+# User credentials
+users/
+
+# Cache data
+telegram_cache/
+scripts/core/telegram_cache/
+scripts/telegram_tools/core/telegram_cache/
+scripts/telegram_tools/telegram_cache/
+
+# Logs
+logs/
+
+# Media files (may contain sensitive downloaded content)
+telegram_media/
+
+# Verification reports
+telegram_verification/
+scripts/core/telegram_verification/
+scripts/telegram_tools/core/telegram_verification/
+scripts/telegram_tools/telegram_verification/
+
+# IDE and editor files
+.claude/
+.vscode/
+.idea/
+
+# Python artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+.coverage
+.pytest_cache/
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+venv/
+env/
+ENV/
+
+# Temporary files
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# Local configuration files
+config/local.conf
