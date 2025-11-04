@@ -60,13 +60,39 @@ async def send_message(target: str, message: str, user: str = "default"):
         print(f"❌ Error: Missing required credentials: {', '.join(missing)}")
         return False
 
-    # Create Telegram client
+    # Create Telegram client with SQLite session
     try:
-        client = TelegramClient(
-            StringSession(creds['TELEGRAM_SESSION']),
-            int(creds['TELEGRAM_API_ID']),
-            creds['TELEGRAM_API_HASH']
-        )
+        # Check if session.json exists to get session file path
+        session_file = None
+        session_json = user_dir / "session.json"
+        
+        if session_json.exists():
+            import json
+            with open(session_json, 'r') as f:
+                session_data = json.load(f)
+                if session_data.get('session_type') == 'sqlite':
+                    session_file = session_data.get('session_file')
+        
+        # Fallback: construct .session file path
+        if not session_file:
+            session_file = str(user_dir / f"{user}.session")
+        
+        # Use SQLite session if .session file exists, otherwise fall back to StringSession
+        if Path(session_file).exists():
+            print(f"Using SQLite session: {session_file}")
+            client = TelegramClient(
+                session_file,
+                int(creds['TELEGRAM_API_ID']),
+                creds['TELEGRAM_API_HASH']
+            )
+        else:
+            # Fallback to StringSession for backwards compatibility
+            print(f"Using StringSession (legacy)")
+            client = TelegramClient(
+                StringSession(creds['TELEGRAM_SESSION']),
+                int(creds['TELEGRAM_API_ID']),
+                creds['TELEGRAM_API_HASH']
+            )
 
         await client.connect()
 

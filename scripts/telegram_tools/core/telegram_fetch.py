@@ -78,12 +78,34 @@ async def fetch_and_cache(channel, limit=100, offset_id=0, suffix="", use_anchor
                 key, value = line.strip().split('=', 1)
                 creds[key] = value.strip('"').strip("'")
 
-    # Connect to Telegram
-    client = TelegramClient(
-        StringSession(creds['TELEGRAM_SESSION']),
-        int(creds['TELEGRAM_API_ID']),
-        creds['TELEGRAM_API_HASH']
-    )
+    # Connect to Telegram with SQLite or StringSession
+    session_file = None
+    session_json = user_dir / "session.json"
+    
+    if session_json.exists():
+        import json as json_lib
+        with open(session_json, 'r') as f:
+            session_data = json_lib.load(f)
+            if session_data.get('session_type') == 'sqlite':
+                session_file = session_data.get('session_file')
+    
+    # Fallback: construct .session file path
+    if not session_file:
+        session_file = str(user_dir / f"{user}.session")
+    
+    # Use SQLite session if exists, otherwise StringSession
+    if Path(session_file).exists():
+        client = TelegramClient(
+            session_file,
+            int(creds['TELEGRAM_API_ID']),
+            creds['TELEGRAM_API_HASH']
+        )
+    else:
+        client = TelegramClient(
+            StringSession(creds['TELEGRAM_SESSION']),
+            int(creds['TELEGRAM_API_ID']),
+            creds['TELEGRAM_API_HASH']
+        )
 
     await client.connect()
     entity = await client.get_entity(channel)
