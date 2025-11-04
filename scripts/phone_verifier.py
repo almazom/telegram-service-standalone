@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from typing import Dict, Optional
 import sqlite3
+from datetime import datetime
 
 # Add the scripts directory to Python path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -32,7 +33,11 @@ class PhoneVerifier:
     def __init__(self, base_dir: str = "/home/almaz/MCP/FALLBACK_SCRIPTS/TELEGRAM_SERVICE_STANDALONE"):
         self.base_dir = Path(base_dir)
         self.users_dir = self.base_dir / "users"
+        self.verification_dir = self.base_dir / "telegram_verification"
         self.temp_sessions = {}  # Store temporary verification sessions
+        
+        # Ensure verification directory exists
+        self.verification_dir.mkdir(exist_ok=True)
         
         self.user_manager = UserManager(base_dir)
         self.auth_manager = AuthorizationManager(base_dir)
@@ -79,7 +84,20 @@ class PhoneVerifier:
             phone_number = user["phone_number"]
             sent_code = await client.send_code_request(phone_number)
             
-            # Store temporary session data
+            # Store temporary session data (both in-memory and on-disk)
+            session_data = {
+                "phone_code_hash": sent_code.phone_code_hash,
+                "api_id": api_id,
+                "api_hash": api_hash,
+                "phone_number": phone_number,
+                "timestamp": datetime.now().isoformat(),
+                "session_string": temp_session.save()
+            }
+            
+            # Save to disk for persistence between script runs
+            verification_file = self.verification_dir / f"{username}_pending.json"
+            verification_file.write_text(json.dumps(session_data, indent=2))
+            
             self.temp_sessions[username] = {
                 "client": client,
                 "session": temp_session,
@@ -106,17 +124,33 @@ class PhoneVerifier:
     async def complete_verification(self, username: str, verification_code: str) -> Dict:
         """Complete phone verification with the provided code"""
         try:
-            # Check if temporary session exists
+            # Check if temporary session exists (in-memory or on-disk)
             if username not in self.temp_sessions:
-                return {
-                    "success": False,
-                    "error": "No active verification session found. Please start verification first."
-                }
-            
-            session_data = self.temp_sessions[username]
-            client = session_data["client"]
-            phone_code_hash = session_data["phone_code_hash"]
-            phone_number = session_data["phone_number"]
+                # Try to load from disk
+                verification_file = self.verification_dir / f"{username}_pending.json"
+                if not verification_file.exists():
+                    return {
+                        "success": False,
+                        "error": "No active verification session found. Please start verification first."
+                    }
+                
+                # Load session data from disk
+                session_data = json.loads(verification_file.read_text())
+                
+                # Recreate client from saved session
+                session_string = session_data["session_string"]
+                client = TelegramClient(StringSession(session_string), 
+                                      int(session_data["api_id"]), 
+                                      session_data["api_hash"])
+                await client.connect()
+                
+                phone_code_hash = session_data["phone_code_hash"]
+                phone_number = session_data["phone_number"]
+            else:
+                session_data = self.temp_sessions[username]
+                client = session_data["client"]
+                phone_code_hash = session_data["phone_code_hash"]
+                phone_number = session_data["phone_number"]
             
             try:
                 # Sign in with the verification code
@@ -140,9 +174,14 @@ class PhoneVerifier:
                 # Update user status
                 self.user_manager.update_user(username, is_active=True)
                 
-                # Clean up temporary session
+                # Clean up temporary session (both in-memory and on-disk)
                 await client.disconnect()
-                del self.temp_sessions[username]
+                if username in self.temp_sessions:
+                    del self.temp_sessions[username]
+                
+                verification_file = self.verification_dir / f"{username}_pending.json"
+                if verification_file.exists():
+                    verification_file.unlink()
                 
                 return {
                     "success": True,
@@ -198,9 +237,14 @@ class PhoneVerifier:
                 # Update user status
                 self.user_manager.update_user(username, is_active=True)
                 
-                # Clean up
+                # Clean up (both in-memory and on-disk)
                 await client.disconnect()
-                del self.temp_sessions[username]
+                if username in self.temp_sessions:
+                    del self.temp_sessions[username]
+                
+                verification_file = self.verification_dir / f"{username}_pending.json"
+                if verification_file.exists():
+                    verification_file.unlink()
                 
                 return {
                     "success": True,
