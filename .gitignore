@@ -60,3 +60,6 @@ Thumbs.db
 
 # Local configuration files
 config/local.conf
+
+# Qoder IDE settings
+.qoder/
